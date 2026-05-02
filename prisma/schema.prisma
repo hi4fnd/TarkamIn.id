@@ -1,0 +1,211 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// SQLite tidak support enum, pakai String dengan nilai terbatas
+// Role: TIM | ADMIN_LAPANGAN | WASIT | FOTOGRAFER
+// LevelTim: PEMULA | AMATIR | SEMI_PRO | PRO
+// JenisRumput: SINTETIS | VINYL | PARQUET | SEMEN
+// StatusJadwal: AVAILABLE | BOOKED | BLOCKED
+// StatusSparing: MENUNGGU | NEGOSIASI | DEAL | DIBATALKAN | SELESAI
+// StatusBooking: MENUNGGU_PEMBAYARAN | DIKONFIRMASI | DIBATALKAN | SELESAI
+// StatusPembayaran: MENUNGGU | DIBAYAR | DIKEMBALIKAN | KADALUARSA
+
+model User {
+  id           String   @id @default(cuid())
+  nama         String
+  email        String   @unique
+  password     String
+  role         String   @default("TIM")
+  telepon      String?
+  fotoUrl      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  timList      Tim[]
+  lapanganList Lapangan[]
+  notifikasi   Notifikasi[]
+}
+
+model Tim {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nama        String
+  deskripsi   String?
+  level       String   @default("PEMULA")
+  logoUrl     String?
+  provinsi    String?
+  kabupaten   String?
+  isAvailable Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  pemain         Pemain[]
+  albumFoto      AlbumFoto[]
+  sparingKirim   SparingRequest[] @relation("TimPenyerang")
+  sparingTerima  SparingRequest[] @relation("TimBertahan")
+  poolingVote    PoolingVote[]
+  pembayaran     Pembayaran[]
+}
+
+model Pemain {
+  id             String   @id @default(cuid())
+  timId          String
+  tim            Tim      @relation(fields: [timId], references: [id], onDelete: Cascade)
+  nama           String
+  nomorPunggung  Int
+  posisi         String?
+  fotoUrl        String?
+  createdAt      DateTime @default(now())
+}
+
+model AlbumFoto {
+  id        String   @id @default(cuid())
+  timId     String
+  tim       Tim      @relation(fields: [timId], references: [id], onDelete: Cascade)
+  url       String
+  caption   String?
+  createdAt DateTime @default(now())
+}
+
+model Lapangan {
+  id          String   @id @default(cuid())
+  adminId     String
+  admin       User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  nama        String
+  deskripsi   String?
+  alamat      String?
+  provinsi    String
+  kabupaten   String
+  jenisRumput String   @default("SINTETIS")
+  kapasitas   Int?
+  fasilitas   String?
+  isVerified  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  fotoLapangan  FotoLapangan[]
+  slotHarga     SlotHarga[]
+  jadwal        JadwalLapangan[]
+  sparingMatch  SparingMatch[]
+  poolingVote   PoolingVote[]
+}
+
+model FotoLapangan {
+  id          String   @id @default(cuid())
+  lapanganId  String
+  lapangan    Lapangan @relation(fields: [lapanganId], references: [id], onDelete: Cascade)
+  url         String
+  caption     String?
+  createdAt   DateTime @default(now())
+}
+
+model SlotHarga {
+  id          String   @id @default(cuid())
+  lapanganId  String
+  lapangan    Lapangan @relation(fields: [lapanganId], references: [id], onDelete: Cascade)
+  label       String
+  jamMulai    String
+  jamSelesai  String
+  harga       Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model JadwalLapangan {
+  id          String   @id @default(cuid())
+  lapanganId  String
+  lapangan    Lapangan @relation(fields: [lapanganId], references: [id], onDelete: Cascade)
+  tanggal     String
+  jamMulai    String
+  jamSelesai  String
+  status      String   @default("AVAILABLE")
+  catatan     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  sparingMatch SparingMatch?
+}
+
+model SparingRequest {
+  id             String   @id @default(cuid())
+  timPenyerangId String
+  timPenyerang   Tim      @relation("TimPenyerang", fields: [timPenyerangId], references: [id])
+  timBertahanId  String?
+  timBertahan    Tim?     @relation("TimBertahan", fields: [timBertahanId], references: [id])
+  provinsi       String
+  kabupaten      String
+  pesan          String?
+  status         String   @default("MENUNGGU")
+  deadlineDeal   DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  sparingMatch  SparingMatch?
+  poolingVote   PoolingVote[]
+}
+
+model PoolingVote {
+  id               String         @id @default(cuid())
+  sparingRequestId String
+  sparingRequest   SparingRequest @relation(fields: [sparingRequestId], references: [id], onDelete: Cascade)
+  timId            String
+  tim              Tim            @relation(fields: [timId], references: [id])
+  lapanganId       String
+  lapangan         Lapangan       @relation(fields: [lapanganId], references: [id])
+  createdAt        DateTime       @default(now())
+
+  @@unique([sparingRequestId, timId])
+}
+
+model SparingMatch {
+  id               String         @id @default(cuid())
+  sparingRequestId String         @unique
+  sparingRequest   SparingRequest @relation(fields: [sparingRequestId], references: [id])
+  lapanganId       String
+  lapangan         Lapangan       @relation(fields: [lapanganId], references: [id])
+  jadwalId         String         @unique
+  jadwal           JadwalLapangan @relation(fields: [jadwalId], references: [id])
+  status           String         @default("MENUNGGU_PEMBAYARAN")
+  totalHarga       Int
+  deadlinePembayaran DateTime?
+  skorPenyerang    Int?
+  skorBertahan     Int?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  pembayaran Pembayaran[]
+}
+
+model Pembayaran {
+  id          String       @id @default(cuid())
+  matchId     String
+  match       SparingMatch @relation(fields: [matchId], references: [id])
+  timId       String
+  tim         Tim          @relation(fields: [timId], references: [id])
+  jumlah      Int
+  status      String       @default("MENUNGGU")
+  metodeBayar String?
+  buktiUrl    String?
+  dibayarPada DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Notifikasi {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  judul     String
+  pesan     String
+  tipe      String
+  linkUrl   String?
+  dibaca    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
